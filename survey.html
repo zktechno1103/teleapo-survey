@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>完全在宅テレアポ業務 応募アンケート</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{overflow-x:hidden}
+  body{margin:0;font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;background:#fbf7f0;color:#22302a;line-height:1.7}
+  .wrap{width:100%;max-width:560px;margin:0 auto;padding:22px 16px 44px}
+  .brand{display:flex;align-items:center;gap:11px;margin-bottom:6px}
+  .dot{width:38px;height:38px;border-radius:50%;background:#0e5b43;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:none}
+  h1{font-size:19px;margin:0;line-height:1.45}
+  .sub{color:#5d6d64;font-size:13.5px;margin:6px 0 18px;text-wrap:pretty;word-break:keep-all}
+  .prog{height:8px;background:#e9e2d2;border-radius:99px;overflow:hidden;margin-bottom:8px}
+  .bar{height:100%;background:#06c755;border-radius:99px;transition:width .25s}
+  .step{color:#5d6d64;font-size:12px;margin-bottom:14px;font-weight:700}
+  .card{background:#fff;border:1px solid #e3ddd0;border-radius:20px;padding:22px 18px;box-shadow:0 6px 20px rgba(34,48,42,.06)}
+  .q{font-size:17.5px;font-weight:800;line-height:1.55;margin-bottom:8px}
+  .qnote{color:#5d6d64;font-size:13px;margin-bottom:16px}
+  .opts{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+  button{font-family:inherit;cursor:pointer}
+  .opt{padding:15px 16px;border-radius:14px;border:2px solid #e3ddd0;background:#fffdf8;font-size:15.5px;font-weight:700;text-align:left;color:#22302a;line-height:1.5}
+  .opt:active,.opt.sel{border-color:#06c755;background:#e9f6ef}
+  .row{display:flex;gap:10px;margin-top:18px}
+  .btn{flex:1;padding:14px;border-radius:14px;border:2px solid #e3ddd0;background:#fff;font-size:15px;font-weight:700;color:#22302a}
+  .pri{background:#06c755;border-color:#06c755;color:#fff;font-weight:800}
+  .pri:disabled{opacity:.5}
+  textarea{width:100%;min-height:110px;border-radius:14px;border:2px solid #e3ddd0;padding:13px;font-size:15px;font-family:inherit;resize:vertical;line-height:1.7}
+  .sum{font-size:14px;line-height:1.9;white-space:pre-wrap;background:#fbf7f0;border-radius:14px;padding:15px 16px;margin-bottom:18px}
+  .err{color:#c0392b;font-size:13px;margin-top:12px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><div class="dot">在</div><h1>完全在宅テレアポ業務<br>応募アンケート</h1></div>
+  <p class="sub">質問に答えていただくと、合う案件をご提案します。質問だけでも大歓迎です。</p>
+  <div id="app"></div>
+</div>
+<script>
+// ▼▼▼ 差し替え箇所: LIFFチャネル作成後、発行されたLIFF IDに置き換える ▼▼▼
+var LIFF_ID = 'YOUR_LIFF_ID';
+// ▲▲▲ 差し替え箇所ここまで ▲▲▲
+
+var QUESTIONS = [
+  {q:'ご経験はどちらですか？',
+   o:['テレアポ経験あり','BtoB営業経験あり','未経験']},
+  {q:'月に稼働できる時間はどれくらいですか？',
+   note:'月100〜160時間できる方が望ましいです。月80時間以下はすべての案件で対応できません。',
+   o:['160時間以上','100〜160時間','80〜100時間','80時間以下']},
+  {q:'PCは持っていますか？',
+   note:'今なくても、「ないけど用意する」「相談したい」でそのままご応募いただけます。',
+   o:['ある','ないけど用意する','相談したい']},
+  {q:'インターネット環境はありますか？',
+   note:'今なくても、「ないけど用意する」「相談したい」でそのままご応募いただけます。',
+   o:['ある','ないけど用意する','相談したい']},
+  {q:'在宅で架電できる環境（静かな場所）はありますか？',
+   o:['ある','相談したい']},
+  {q:'希望の開始時期はいつ頃ですか？',
+   o:['すぐ','1ヶ月以内','相談したい']}
+];
+
+var state = {step:0, ans:{}, free:'', sent:false, err:'', choice:0};
+var app = document.getElementById('app');
+var inLiff = false;
+
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+function summaryText(){
+  var lines = ['【応募アンケート】完全在宅テレアポ業務'];
+  QUESTIONS.forEach(function(x,i){ lines.push('・'+x.q+'\n　→ '+(state.ans[i]||'未回答')); });
+  if(state.free.trim()) lines.push('・自由記述（質問・希望など）\n　→ '+state.free.trim());
+  return lines.join('\n');
+}
+
+function progress(step,total){
+  return '<div class="prog"><div class="bar" style="width:'+((step+1)/total*100)+'%"></div></div>' +
+         '<div class="step">'+(step+1)+' / '+total+'</div>';
+}
+
+function render(){
+  var total = QUESTIONS.length + 1; // 質問6問 + 自由記述
+  if(state.sent){
+    var after = '';
+    if(state.choice===1){
+      after = '<div class="q">ご応募ありがとうございます</div>' +
+        '<p class="sub">内容を確認して、このLINEでご連絡します。少しお待ちください。</p>';
+    } else if(state.choice===2){
+      after = '<div class="q">ありがとうございました</div>' +
+        '<p class="sub">ご質問の内容を、このトークにそのまま送ってください。担当よりお返事します。</p>';
+    } else {
+      after = '<div class="q">ありがとうございました</div>' +
+        '<p class="sub">またいつでもご相談ください。</p>';
+    }
+    app.innerHTML = '<div class="card">' + after +
+      '<div class="row"><button class="btn" onclick="restart()">最初から</button>' +
+      (inLiff?'<button class="btn" onclick="closeWin()">閉じる</button>':'') + '</div></div>';
+    return;
+  }
+  if(state.step === QUESTIONS.length + 1){
+    app.innerHTML =
+      '<div class="card"><div class="q">ありがとうございました！</div>' +
+      '<div class="sum">'+esc(summaryText())+'</div>' +
+      '<div class="q">次はどうしますか？</div><div class="opts">' +
+      '<button class="opt" onclick="chooseNext(1)">① この内容で応募する</button>' +
+      '<button class="opt" onclick="chooseNext(2)">② 質問したい</button>' +
+      '<button class="opt" onclick="chooseNext(3)">③ 一旦終了</button></div>' +
+      '<div class="row"><button class="btn" onclick="back()">戻る</button>' +
+      '<button class="btn" onclick="restart()">最初から</button></div>' +
+      (state.err?'<div class="err">'+esc(state.err)+'</div>':'') + '</div>';
+    return;
+  }
+  if(state.step === QUESTIONS.length){
+    app.innerHTML = progress(state.step,total) +
+      '<div class="card"><div class="q">質問やご希望はありますか？</div>' +
+      '<div class="qnote">雇用で社会保険を適用したい方も、ここに書いてください（空欄でもOK）。</div>' +
+      '<textarea id="free" placeholder="自由に書いてください（空欄でもOK）">'+esc(state.free)+'</textarea>' +
+      '<div class="row"><button class="btn" onclick="back()">戻る</button>' +
+      '<button class="btn" onclick="restart()">最初から</button>' +
+      '<button class="btn pri" onclick="finish()">次へ</button></div>' +
+      (state.err?'<div class="err">'+esc(state.err)+'</div>':'') + '</div>';
+    return;
+  }
+  var x = QUESTIONS[state.step];
+  app.innerHTML = progress(state.step,total) +
+    '<div class="card"><div class="q">'+esc(x.q)+'</div>' +
+    (x.note?'<div class="qnote">'+esc(x.note)+'</div>':'') +
+    '<div class="opts">' +
+    x.o.map(function(o){return '<button class="opt'+(state.ans[state.step]===o?' sel':'')+'" onclick="choose(\''+o+'\')">'+esc(o)+'</button>';}).join('') +
+    '</div><div class="row">' +
+    (state.step>0?'<button class="btn" onclick="back()">戻る</button>':'') +
+    '<button class="btn" onclick="restart()">最初から</button></div></div>';
+}
+
+function choose(o){ state.ans[state.step]=o; state.step++; state.err=''; render(); window.scrollTo(0,0); }
+function back(){ state.step=Math.max(0,state.step-1); state.err=''; render(); window.scrollTo(0,0); }
+function restart(){ state={step:0,ans:{},free:'',sent:false,err:'',choice:0}; render(); window.scrollTo(0,0); }
+
+function sendText(text){
+  if(inLiff && window.liff && liff.isInClient()){
+    return liff.sendMessages([{type:'text', text:text}]);
+  }
+  return Promise.reject(new Error('not-in-line'));
+}
+
+function finish(){
+  var ta=document.getElementById('free');
+  state.free = ta ? ta.value : '';
+  state.err='';
+  state.step = QUESTIONS.length + 1;
+  render(); window.scrollTo(0,0);
+}
+
+function chooseNext(n){
+  var labels={1:'① この内容で応募する',2:'② 質問したい',3:'③ 一旦終了'};
+  var text = summaryText() + '\n【希望】' + labels[n];
+  sendText(text).then(function(){
+    state.choice=n; state.sent=true; state.err=''; render(); window.scrollTo(0,0);
+  }).catch(function(){
+    state.err='この画面はLINEアプリの中で開いてください（トークのリンクから開くと、そのまま送信できます）。';
+    render();
+  });
+}
+
+function closeWin(){ if(inLiff && window.liff && liff.isInClient()) liff.closeWindow(); }
+
+render();
+if(LIFF_ID !== 'YOUR_LIFF_ID' && window.liff){
+  liff.init({liffId:LIFF_ID}).then(function(){ inLiff=true; }).catch(function(){ inLiff=false; });
+}
+</script>
+</body>
+</html>
